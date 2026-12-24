@@ -197,6 +197,26 @@ fn malformed_startup_files_report_the_filename_and_preserve_local_data() {
 }
 
 #[test]
+fn settings_in_the_windows_encoding_load_and_keep_an_exact_backup() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("ninjalooter.ini");
+    let old = b"[default]\r\nlogdir = C:\\Jos\xe9\\EverQuest\r\nroll_message = {item} \x96 ROLL {target}\r\n";
+    fs::write(&path, old).unwrap();
+    let cfg = Config::open(root).unwrap();
+    assert_eq!(cfg.options["logdir"], r"C:\José\EverQuest");
+    assert_eq!(cfg.options["roll_message"], "{item} – ROLL {target}");
+    cfg.change(root, [("min_bid_time".into(), "90".into())].into())
+        .unwrap();
+    assert_eq!(fs::read(root.join("ninjalooter.ini.bak")).unwrap(), old);
+    let saved = Config::open(root).unwrap();
+    assert_eq!(saved.number("min_bid_time"), 90);
+    for key in ["logdir", "roll_message"] {
+        assert_eq!(saved.options[key], cfg.options[key]);
+    }
+}
+
+#[test]
 fn ambiguous_settings_are_rejected_before_replacing_files() {
     let dir = tempdir().unwrap();
     let root = dir.path();

@@ -1,5 +1,6 @@
 use crate::storage::{atomic, read_limited};
 use anyhow::{ensure, Context, Result};
+use encoding_rs::WINDOWS_1252;
 use raid_core::{Channel, Item, Settings};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -82,6 +83,19 @@ fn key(section: &str, k: &str) -> String {
         format!("{section}.{k}")
     }
 }
+// Version 1 saved its settings in the Windows encoding.
+fn decode(bytes: &[u8]) -> Result<String> {
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return Ok(text.to_owned());
+    }
+    // Text in that encoding has no NUL bytes. UTF-16 and damaged files do.
+    ensure!(
+        !bytes.contains(&0),
+        "Invalid text encoding in ninjalooter.ini"
+    );
+    let (text, _) = WINDOWS_1252.decode_without_bom_handling(bytes);
+    Ok(text.into_owned())
+}
 fn parse(raw: &str) -> Options {
     let mut section = String::from("default");
     let mut out = Options::new();
@@ -118,8 +132,7 @@ impl Config {
     pub fn open(root: &Path) -> Result<Self> {
         let path = root.join("ninjalooter.ini");
         let raw = if path.try_exists()? {
-            String::from_utf8(read_limited(&path, MAX_INI_BYTES)?)
-                .context("Invalid text encoding in ninjalooter.ini")?
+            decode(&read_limited(&path, MAX_INI_BYTES)?)?
         } else {
             String::new()
         };
@@ -252,6 +265,7 @@ impl Config {
             self.raw.is_empty() || path.try_exists()?,
             "Settings file removed. Restart before saving."
         );
+        let mut original = Vec::new();
         if path.try_exists()? {
             if startup {
                 ensure!(
@@ -259,8 +273,9 @@ impl Config {
                     "Settings file is read-only"
                 );
             }
+            original = read_limited(&path, MAX_INI_BYTES)?;
             ensure!(
-                read_limited(&path, MAX_INI_BYTES)? == self.raw.as_bytes(),
+                decode(&original).is_ok_and(|raw| raw == self.raw),
                 "Settings changed on disk. Restart before saving."
             );
         }
@@ -321,8 +336,8 @@ impl Config {
             parse(&raw) == expected,
             "Cannot safely save settings. Check ninjalooter.ini for duplicate keys or sections."
         );
-        if !self.raw.is_empty() && (!startup || !backup.try_exists()?) {
-            atomic(&backup, self.raw.as_bytes())?;
+        if !original.is_empty() && (!startup || !backup.try_exists()?) {
+            atomic(&backup, &original)?;
         }
         atomic(&path, raw.as_bytes())?;
         cfg.raw = raw;
