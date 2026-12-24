@@ -102,6 +102,8 @@ impl Engine {
             if let Some(zone) = body
                 .strip_prefix("You have entered ")
                 .and_then(|s| s.strip_suffix('.'))
+                // "an Arena (PvP) area" and the like are places within the zone.
+                .filter(|place| !place.starts_with("an "))
             {
                 self.raid.zone = Some(zone.into());
             } else if let Some(kill) = KILL.captures(body) {

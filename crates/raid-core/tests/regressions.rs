@@ -270,6 +270,21 @@ fn kill_timers_exclude_players_and_pets_and_track_zone_and_island() {
 }
 
 #[test]
+fn an_area_within_a_zone_is_not_a_new_zone() {
+    let mut e = engine(Mode::Live);
+    feed(&mut e, "You have entered The Arena.");
+    for area in [
+        "an Arena (PvP) area",
+        "an area where levitation effects do not function",
+    ] {
+        feed(&mut e, &format!("You have entered {area}."));
+        feed(&mut e, "a spider has been slain by Jim!");
+        let kill = e.raid.kills.last().unwrap();
+        assert_eq!(kill.zone.as_deref(), Some("The Arena"), "{area}");
+    }
+}
+
+#[test]
 fn award_only_replay_reconstructs_rot_without_fabricating_a_bid() {
     let mut e = engine(Mode::Full);
     feed(&mut e, "You say, '~Gratss ROT on [Copper Disc] (0 DKP)!'");
