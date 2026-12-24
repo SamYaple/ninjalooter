@@ -270,6 +270,22 @@ fn kill_timers_exclude_players_and_pets_and_track_zone_and_island() {
 }
 
 #[test]
+fn kill_timers_include_your_own_kills() {
+    let mut e = engine(Mode::Live);
+    who(&mut e);
+    for line in [
+        "You have slain a spider!",
+        "You have slain Bill!",
+        "You have slain Eye of Jim!",
+        "You have been slain by a spider!",
+    ] {
+        feed(&mut e, line);
+    }
+    assert_eq!(e.raid.kills.len(), 1);
+    assert_eq!(e.raid.kills[0].name, "a spider");
+}
+
+#[test]
 fn award_only_replay_reconstructs_rot_without_fabricating_a_bid() {
     let mut e = engine(Mode::Full);
     feed(&mut e, "You say, '~Gratss ROT on [Copper Disc] (0 DKP)!'");
