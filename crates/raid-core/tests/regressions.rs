@@ -279,6 +279,31 @@ fn award_only_replay_reconstructs_rot_without_fabricating_a_bid() {
 }
 
 #[test]
+fn an_award_posted_in_two_channels_counts_once() {
+    let mut e = engine(Mode::Full);
+    let mut awards = |time: &str, channel: &str, text: &str| {
+        e.push_line(&format!(
+            "[Sun Aug 16 {time} 2020] You {channel}, '~{text}'"
+        ));
+        e.raid.history.len()
+    };
+    let opening = "[Copper Disc] ROLL 100 NOW!";
+    let jim = "Gratss Jim on [Copper Disc] with 70 / 100!";
+    awards("22:46:00", "auction", opening);
+    assert_eq!(awards("22:46:01", "auction", jim), 1);
+    assert_eq!(awards("22:46:09", "shout", jim), 1);
+    // A disc for somebody else, or at another price, is another award.
+    let bill = "Gratss Bill on [Copper Disc] with 70 / 100!";
+    assert_eq!(awards("22:46:09", "shout", bill), 2);
+    let bought = "Gratss Jim on [Copper Disc] (10 DKP)!";
+    assert_eq!(awards("22:46:09", "shout", bought), 3);
+    // So is a second one that was put up for rolls, or one that follows later.
+    awards("22:46:20", "auction", opening);
+    assert_eq!(awards("22:46:21", "auction", jim), 4);
+    assert_eq!(awards("22:47:21", "auction", jim), 5);
+}
+
+#[test]
 fn a_roll_cannot_claim_a_missing_or_stale_player() {
     let mut e = engine(Mode::Full);
     feed(&mut e, "You shout, '~[Copper Disc] ROLL 1234 NOW!'");

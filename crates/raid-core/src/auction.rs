@@ -289,6 +289,27 @@ impl Engine {
                     },
                 }
             };
+            let winners: Vec<_> =
+                if &m[1] != "ROT" && (amount > 0 || matches!(kind, AuctionKind::Random { .. })) {
+                    m[1].split(", ")
+                        .map(|name| (name.to_owned(), amount))
+                        .collect()
+                } else {
+                    vec![]
+                };
+            // The same award in a second channel isn't a second award.
+            let cooldown = i64::from(self.settings.drop_cooldown_secs);
+            if active.is_none()
+                && self.raid.history.iter().any(|a| {
+                    a.item.name.eq_ignore_ascii_case(item)
+                        && a.entries == winners
+                        && a.end.is_some_and(|end| {
+                            (0..cooldown).contains(&time.duration_since(end).as_secs())
+                        })
+                })
+            {
+                return true;
+            }
             // The award is authoritative even if an undo produced no chat line.
             // An award-only import must not reserve a live roll target.
             if active.is_none() {
@@ -307,13 +328,7 @@ impl Engine {
             let auction = self.raid.history.last_mut().expect("just closed auction");
             auction.kind = kind;
             // An operator may have disqualified the high bidder or corrected a price.
-            auction.entries.clear();
-            if &m[1] != "ROT" && (amount > 0 || matches!(auction.kind, AuctionKind::Random { .. }))
-            {
-                auction
-                    .entries
-                    .extend(m[1].split(", ").map(|name| (name.to_owned(), amount)));
-            }
+            auction.entries = winners;
             return true;
         }
 
